@@ -17,6 +17,7 @@ import ast
 import json
 import os
 import re
+import shutil
 import subprocess
 from functools import cache
 from pathlib import Path
@@ -24,6 +25,8 @@ from typing import Any, cast
 
 import pytest
 import yaml
+
+from tests.homes import THEIRS
 
 #: The tree being read: the repository `hmz/tests/` is in.
 ROOT = Path(__file__).resolve().parents[3]
@@ -217,6 +220,10 @@ def test_every_suite_runs_in_one_shard() -> None:
 
 def _planned(tmp_path: Path, matched: list[str]) -> dict[str, str]:
     """Run the suite's plan for a change that only the given filters matched."""
+    path = THEIRS["PATH"]
+    missing = [tool for tool in ("yq", "jq") if shutil.which(tool, path=path) is None]
+    if missing:
+        pytest.skip(f"{', '.join(missing)} not found on the original PATH")
     workflow = yaml.safe_load(SUITE.read_text())
     step = next(s for s in workflow["jobs"]["plan"]["steps"] if s.get("id") == "run")
     script = cast("str", step["run"])
@@ -229,6 +236,7 @@ def _planned(tmp_path: Path, matched: list[str]) -> dict[str, str]:
         "GH_TOKEN": "",
         "GITHUB_OUTPUT": str(output),
         "MATCHED": json.dumps(matched),
+        "PATH": path,
         "REPO": "",
         "RUNNER_TEMP": str(tmp_path),
         "WORKFLOW": "false",
